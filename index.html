@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posh Time Clock demo</title>
+<meta name="claude:search" content="A step-by-step walkthrough of a team time clock that runs in Slack. Each step shows a Slack channel, the manager's direct messages and a time sheet filling in, with a plain-English note on what is happening. Looks like a Slack window beside a small spreadsheet. A click-through demo or tour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf3f6,#1a0d13);--ink:light-dark(#1d1c1d,#f2e9ed);--pink:#a40848;--pane:light-dark(#fff,#221a1f);--line:light-dark(#e6dde1,#3a2e35);--mute:light-dark(#616061,#b9abb2);--ok:#2b8a3e;--side:light-dark(#4a0d2a,#2c0718)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Lato,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--pink);color:#fff;padding:22px max(4vw,16px) 18px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:900}
+header p{margin:0;max-width:60ch;opacity:.92}
+.wrap{max-width:1240px;margin:0 auto;padding:18px max(4vw,16px) 40px}
+.guide{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--pane);border:2px solid var(--pink);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.guide .num{font-weight:900;color:var(--pink);font-size:14px;white-space:nowrap}
+.guide .say{font-size:19px;line-height:1.4}
+.guide .say b{color:var(--pink)}
+.btns{display:flex;gap:8px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--pink);background:var(--pink);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--pink)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:3px solid #f7a8c8;outline-offset:2px}
+.dots{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 16px}
+.dots i{width:28px;height:6px;border-radius:3px;background:var(--line);cursor:pointer}
+.dots i.on{background:var(--pink)}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+.win{background:var(--pane);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.bar{background:var(--side);color:#fff;padding:10px 14px;font-weight:900;display:flex;justify-content:space-between;gap:10px}
+.bar small{font-weight:400;opacity:.8}
+.feed{padding:8px 0;min-height:420px;max-height:560px;overflow-y:auto}
+.msg{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:8px 14px;transition:background .6s}
+.msg.new{background:light-dark(#fff3c4,#3d3417)}
+.av{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:900}
+.who{font-weight:900}.who small{font-weight:400;color:var(--mute);margin-left:6px}
+.who .tag{font-size:11px;background:var(--line);color:var(--mute);padding:1px 5px;border-radius:4px;margin-left:4px;font-weight:700}
+.txt{white-space:pre-line}
+.at{color:#1264a3;background:light-dark(#e8f5fa,#16313d);padding:0 3px;border-radius:3px;font-weight:700}
+.card{border:1px solid var(--line);border-left:4px solid var(--pink);border-radius:8px;padding:10px 12px;margin-top:6px}
+.card .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.card button{min-height:36px;padding:0 14px;font-size:14px}
+.card .no{background:#c62828;border-color:#c62828}
+.done{color:var(--ok);font-weight:900}
+.empty{color:var(--mute);padding:30px 16px;text-align:center}
+.side{display:grid;gap:16px;align-content:start}
+.side .feed{min-height:180px;max-height:300px}
+.sheet{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+th{background:light-dark(#f4e6ec,#2f2229);font-weight:900}
+td.flag{color:#c62828;white-space:normal}
+tr.new td{background:light-dark(#fff3c4,#3d3417)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.guide{grid-template-columns:minmax(0,1fr)}.feed{min-height:300px}}
+@media(prefers-reduced-motion:reduce){.msg{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>How Posh Time Clock works</h1>
+<p>One pretend workday, step by step. Tap <b>Next</b> to watch what the team sees in Slack, what Yar gets, and how the time sheet fills in on its own.</p>
+</header>
+<div class="wrap">
+<div class="guide">
+<div class="num" id="num">Step 1 of 12</div>
+<div class="say" id="say"></div>
+<div class="btns"><button class="ghost" id="back">Back</button><button id="next">Next</button></div>
+</div>
+<div class="dots" id="dots"></div>
+<div class="grid">
+<section class="win"><div class="bar"><span># team-clock</span><small id="clock">Friday</small></div><div class="feed" id="chan"></div></section>
+<div class="side">
+<section class="win"><div class="bar"><span>Yar's messages from the bot</span><small>private</small></div><div class="feed" id="dm"></div></section>
+<section class="win"><div class="bar"><span>Google Sheet: Daily</span><small>fills in by itself</small></div><div class="sheet"><table><thead><tr><th>Name</th><th>Shift</th><th>In</th><th>Break</th><th>Out</th><th>Hours</th><th>Notes</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</div>
+</div>
+<p class="note">Pretend names, times and hours, made up for this demo.</p>
+</div>
+<script>
+{
+const P={bot:['Posh Time Clock','#a40848','⏱'],jam:['Jam','#2f74c0','J'],jen:['Jenifer','#e07a1f','J'],yar:['Yar','#5a3e8c','Y']};
+const card=s=>s==='wait'?'<div class="card"><b>Time fix to approve</b><br>Jenifer: <b>clocked out</b> at <b>3:00 PM</b> today<div class="row"><button id="ok">Approve</button><button class="no" tabindex="-1">Reject</button></div></div>':'<div class="card"><span class="done">✅ Approved by Yar</span><br>Jenifer: clocked out at 3:00 PM today</div>';
+const S=[
+{t:'Friday · 9:45 AM',say:'Every morning, <b>15 minutes before the first shift</b>, the bot posts who is working today and their times. Nobody has to do anything for this.',
+ c:[['bot','9:45 AM','☀️ <b>Good morning team!</b> Today\'s shifts (Friday):\n• <span class="at">@Jam</span> 10:00 AM – 2:00 PM\n• <span class="at">@Jenifer</span> 11:00 AM – 3:00 PM\nReply here when you\'re in, going on break, back, and when you leave. Just write it normally.']],
+ r:{Jam:['10–2','','','','',''],Jenifer:['11–3','','','','','']}},
+{t:'Friday · 9:58 AM',say:'Jam arrives and types it <b>in her own words</b>. There is no special word to remember. The bot understands she has arrived and clocks her in.',
+ c:[['jam','9:58 AM','hey good morning, just walked in 😊'],['bot','9:58 AM','✅ Jam clocked in at <b>9:58 AM</b>. Welcome in!']],
+ r:{Jam:['10–2','9:58 AM','','','','']}},
+{t:'Friday · 11:10 AM',say:'Jenifer\'s shift started at 11 and she hasn\'t said anything. <b>10 minutes later</b> the bot checks on her, and quietly lets <b>Yar</b> know.',
+ c:[['bot','11:10 AM','<span class="at">@Jenifer</span> are you on your way? Reply here when you\'re in.']],
+ d:[['bot','11:10 AM','⏰ Jenifer hasn\'t clocked in yet (shift started 11:00 AM).']]},
+{t:'Friday · 11:12 AM',say:'Jenifer says she is stuck in traffic. The bot knows that means <b>"on my way"</b>, not "I\'m here", so it doesn\'t clock her in yet. Yar gets a heads-up.',
+ c:[['jen','11:12 AM','so sorry!! traffic is crazy, like 10 min away'],['bot','11:12 AM','Thanks for the heads-up! Reply here when you\'re in and I\'ll clock you in.']],
+ d:[['bot','11:12 AM','⏰ Jenifer says she\'s running late (~10 min): "so sorry!! traffic is crazy"']]},
+{t:'Friday · 11:24 AM',say:'Jenifer arrives. She is clocked in at the <b>real time she wrote</b>, and the sheet notes she was 24 minutes late.',
+ c:[['jen','11:24 AM','made it!'],['bot','11:24 AM','✅ Jenifer clocked in at <b>11:24 AM</b>. Glad you made it!']],
+ r:{Jenifer:['11–3','11:24 AM','','','','late 24m']}},
+{t:'Friday · 12:00 to 12:30 PM',say:'Jam goes for lunch and comes back. Her <b>break is timed</b> and taken off her hours automatically.',
+ c:[['jam','12:00 PM','gonna grab some lunch real quick'],['bot','12:00 PM','✅ Jam started a break at <b>12:00 PM</b>. Enjoy!'],['jam','12:30 PM','ok back 🙌'],['bot','12:30 PM','✅ Jam back from break at <b>12:30 PM</b>. Welcome back!']],
+ r:{Jam:['10–2','9:58 AM','30 min','','','']}},
+{t:'Friday · 1:50 PM',say:'<b>10 minutes before</b> Jam\'s shift ends, the bot reminds her to start wrapping up.',
+ c:[['bot','1:50 PM','<span class="at">@Jam</span> 10 minutes left. Start wrapping up and clock out at 2:00 PM 🙌']]},
+{t:'Friday · 2:02 PM',say:'Jam leaves and says so normally. She is clocked out and the bot tells her <b>how many hours</b> she worked today.',
+ c:[['jam','2:02 PM','alright that\'s it for me, see y\'all tomorrow!'],['bot','2:02 PM','✅ Jam clocked out at <b>2:02 PM</b> · 3h 34m today. Thanks for today!']],
+ r:{Jam:['10–2','9:58 AM','30 min','2:02 PM','3.57','']}},
+{t:'Friday · 3:20 PM',say:'Jenifer forgot to clock out and tells the bot later. Because she is changing a time, it <b>does not just change it</b>: Yar gets an Approve button. Tap <b>Approve</b> or Next.',
+ c:[['jen','3:20 PM','ugh I forgot to say, I left at 3'],['bot','3:20 PM','Got it: clocked out at 3:00 PM. I\'ve sent it to Yar to confirm.']],
+ d:[['bot','3:20 PM','card:wait']]},
+{t:'Friday · 3:21 PM',say:'Yar tapped Approve. Now the sheet updates, and Jenifer is told. <b>Nothing changes without Yar\'s OK.</b>',
+ c:[['bot','3:21 PM','✅ Yar approved: clocked out at 3:00 PM.']],
+ d:[['bot','3:21 PM','card:ok']],
+ r:{Jenifer:['11–3','11:24 AM','','3:00 PM','3.60','late 24m']}},
+{t:'Friday · 3:30 PM',say:'After the last shift on Friday, Yar gets <b>everyone\'s hours for the week</b> in one message, ready for Monday pay.',
+ d:[['bot','3:30 PM','💵 <b>Weekly hours for Monday pay</b>\nSat Dec 12 – Fri Dec 18\n• Jam: <b>17h 40m</b>\n• Jenifer: <b>15h 05m</b>\n\nCheck these:\n• Jenifer Fri: late 24m']]},
+{t:'Any time',say:'Yar (or Precious) can <b>ask the bot anything</b> in normal words, and it answers from the records. That\'s the whole thing: the team just talks normally, and the hours keep themselves.',
+ d:[['yar','3:35 PM','how many hours did Jenifer do this week, and was she late any other day?'],['bot','3:35 PM','Jenifer worked 15h 05m this week (Sat–Fri). The only late day was today, Friday: 24 minutes.']]}
+];
+const $=id=>document.getElementById(id);
+let at=0;
+const msg=([w,tm,x],nw)=>{const p=P[w];const body=x.startsWith('card:')?card(x.slice(5)):`<div class="txt">${x}</div>`;return `<div class="msg${nw?' new':''}"><div class="av" style="background:${p[1]}">${p[2]}</div><div><div class="who">${p[0]}${w==='bot'?'<span class="tag">APP</span>':''}<small>${tm}</small></div>${body}</div></div>`};
+function draw(){
+ const c=[],d=[],r={};let changed=new Set();
+ S.slice(0,at+1).forEach((s,i)=>{(s.c||[]).forEach(m=>c.push([m,i===at]));(s.d||[]).forEach(m=>d.push([m,i===at]));Object.entries(s.r||{}).forEach(([k,v])=>{r[k]=v;if(i===at)changed.add(k)})});
+ // the approval card is replaced once approved
+ const dd=d.filter(([m])=>!(m[2]==='card:wait'&&at>=9));
+ $('chan').innerHTML=c.map(([m,n])=>msg(m,n)).join('')||'<div class="empty">Quiet so far.</div>';
+ $('dm').innerHTML=dd.map(([m,n])=>msg(m,n)).join('')||'<div class="empty">Nothing yet. The bot only messages Yar when something needs attention.</div>';
+ $('rows').innerHTML=Object.entries(r).map(([k,v])=>`<tr class="${changed.has(k)?'new':''}"><td><b>${k}</b></td>${v.slice(0,5).map(x=>`<td>${x}</td>`).join('')}<td class="flag">${v[5]}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Empty until the day starts.</td></tr>';
+ $('say').innerHTML=S[at].say;$('num').textContent=`Step ${at+1} of ${S.length}`;$('clock').textContent=S[at].t;
+ $('back').disabled=at===0;$('next').textContent=at===S.length-1?'Start over':'Next';
+ $('dots').innerHTML=S.map((_,i)=>`<i class="${i<=at?'on':''}" data-i="${i}" title="Step ${i+1}"></i>`).join('');
+ for(const f of['chan','dm']){const el=$(f);const n=el.querySelector('.new');if(n)el.scrollTop=n.offsetTop-el.offsetTop-8}
+ const ok=$('ok');if(ok)ok.onclick=()=>go(at+1);
+}
+function go(i){at=(i+S.length)%S.length;draw()}
+$('next').onclick=()=>go(at===S.length-1?0:at+1);
+$('back').onclick=()=>go(at-1);
+$('dots').onclick=e=>{const i=e.target.dataset.i;if(i!=null)go(+i)};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(Math.min(at+1,S.length-1));if(e.key==='ArrowLeft'&&at>0)go(at-1)});
+draw();
+}
+</script>
+</body>
+</html>
